@@ -19,6 +19,7 @@ export interface DriverStanding {
 }
 
 export interface ConstructorStanding {
+    team_id?: string | null;
     year: number;
     team_name: string;
     team_color: string | null;
@@ -815,4 +816,28 @@ export interface CircuitTeamPerformanceItem {
     race_poles: number;
     sprint_poles: number;
     total_points: number;
+}
+
+export type HubMode = "weekend" | "between" | "offseason";
+
+export type SeasonPhase = "active_weekend" | "between_races" | "offseason" | "preseason";
+
+export interface SeasonLifecycleStatus {
+    year: number;
+    phase: SeasonPhase;
+    isSeasonCompleted: boolean;
+    totalRounds: number;
+    completedRounds: number;
+    latestCompletedRound: number;
+    activeWeekendRound: number | null;
+    activeWeekendYear?: number;
+    isLiveWeekend: boolean;
+    isNextSeasonOpeningWeekend?: boolean;
+    nextRoundNumber: number | null;
+    nextSeasonYear: number | null;
+    nextSeasonFirstRaceDate: string | null;
+    nextSeasonFirstRaceName: string | null;
+    nextSeasonFirstRaceCircuit: string | null;
+    nextSeasonFirstRaceCountry: string | null;
+    daysUntilNextSeason: number | null;
 }

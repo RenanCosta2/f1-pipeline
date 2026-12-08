@@ -24,7 +24,9 @@ import {
   ConstructorDriverSummaryItem,
   ConstructorRaceLogItem,
   CircuitOverviewItem,
-  CircuitTeamPerformanceItem
+  CircuitTeamPerformanceItem,
+  SeasonLifecycleStatus,
+  SeasonPhase
 } from '@/types/f1';
 import {
   mockDriverStandings,
@@ -502,6 +504,277 @@ export async function getActiveWeekendInfo(year?: number, knownLatestCompleted?:
 export async function getActiveWeekendRound(year?: number): Promise<number> {
   const info = await getActiveWeekendInfo(year);
   return info.round;
+}
+
+export async function getSeasonLifecycleStatus(year?: number): Promise<SeasonLifecycleStatus> {
+  const targetYear = year || await getLatestSeasonYear();
+
+  const buildFallback = (): SeasonLifecycleStatus => {
+    const fallbackLatestCompleted = targetYear === 2026 ? 16 : 21;
+    const fallbackTotalRounds = 24;
+    const fallbackNextRound = Math.min(fallbackLatestCompleted + 1, fallbackTotalRounds);
+    return {
+      year: targetYear,
+      phase: "between_races",
+      isSeasonCompleted: false,
+      totalRounds: fallbackTotalRounds,
+      completedRounds: fallbackLatestCompleted,
+      latestCompletedRound: fallbackLatestCompleted,
+      activeWeekendRound: fallbackNextRound,
+      activeWeekendYear: targetYear,
+      isLiveWeekend: false,
+      isNextSeasonOpeningWeekend: false,
+      nextRoundNumber: fallbackNextRound,
+      nextSeasonYear: null,
+      nextSeasonFirstRaceDate: null,
+      nextSeasonFirstRaceName: null,
+      nextSeasonFirstRaceCircuit: null,
+      nextSeasonFirstRaceCountry: null,
+      daysUntilNextSeason: null,
+    };
+  };
+
+  if (!pool) {
+    return buildFallback();
+  }
+
+  try {
+    const sql = `
+      SELECT
+        round_number,
+        official_event_name,
+        event_date,
+        circuit_name,
+        country,
+        race_status,
+        sessions_schedule
+      FROM website.v_circuit_season_summary
+      WHERE year = $1 AND CAST(round_number AS INTEGER) > 0
+      ORDER BY CAST(round_number AS INTEGER) ASC
+    `;
+    const res = await pool.query(sql, [targetYear], 'live');
+    const rows = res.rows || [];
+
+    const totalRounds = rows.length;
+    const completedRows = rows.filter((r: any) => r.race_status === 'Completed');
+    const completedRounds = completedRows.length;
+    const latestCompletedRound = completedRows.length > 0
+      ? Math.max(...completedRows.map((r: any) => Number(r.round_number)))
+      : 0;
+    const hasPendingRounds = rows.some(
+      (r: any) => r.race_status === 'Scheduled' || r.race_status === 'In Progress'
+    );
+    const isSeasonCompleted =
+      totalRounds > 0 && completedRounds === totalRounds && !hasPendingRounds;
+
+    if (isSeasonCompleted) {
+      const nextYear = targetYear + 1;
+      const nextSeasonSql = `
+        SELECT
+          round_number,
+          official_event_name,
+          event_date,
+          circuit_name,
+          country,
+          race_status,
+          sessions_schedule
+        FROM website.v_circuit_season_summary
+        WHERE year = $1 AND CAST(round_number AS INTEGER) = 1
+        LIMIT 1
+      `;
+      const nextRes = await pool.query(nextSeasonSql, [nextYear], 'live');
+
+      if (nextRes.rows && nextRes.rows.length > 0) {
+        const nextFirst = nextRes.rows[0];
+        let parsedSchedule: any[] = [];
+        if (nextFirst.sessions_schedule) {
+          try {
+            parsedSchedule =
+              typeof nextFirst.sessions_schedule === "string"
+                ? JSON.parse(nextFirst.sessions_schedule)
+                : nextFirst.sessions_schedule;
+          } catch {
+            parsedSchedule = [];
+          }
+        }
+
+        const raceSession = Array.isArray(parsedSchedule)
+          ? parsedSchedule.find(
+              (s: any) => s?.session_type === "R" || s?.session_name === "Race"
+            )
+          : null;
+
+        const firstSession =
+          Array.isArray(parsedSchedule) && parsedSchedule.length > 0
+            ? parsedSchedule[0]
+            : null;
+
+        const rawDateStr: string | null =
+          raceSession?.session_date_utc || nextFirst.event_date || null;
+
+        let firstRaceDate: Date | null = null;
+        if (rawDateStr) {
+          const parsed = new Date(rawDateStr);
+          if (!Number.isNaN(parsed.getTime())) {
+            firstRaceDate = parsed;
+          }
+        }
+
+        const nextSeasonFirstRaceDate = firstRaceDate
+          ? firstRaceDate.toISOString()
+          : rawDateStr
+            ? String(rawDateStr)
+            : null;
+
+        const daysUntilNextSeason = firstRaceDate
+          ? Math.max(
+              0,
+              Math.ceil((firstRaceDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+            )
+          : null;
+
+        const now = new Date();
+        const nextEventDate = nextFirst.event_date ? new Date(nextFirst.event_date) : null;
+        const validNextEventDate =
+          nextEventDate && !Number.isNaN(nextEventDate.getTime()) ? nextEventDate : null;
+
+        const firstSessionDate = firstSession?.session_date_utc
+          ? new Date(firstSession.session_date_utc)
+          : null;
+        const validFirstSessionDate =
+          firstSessionDate && !Number.isNaN(firstSessionDate.getTime())
+            ? firstSessionDate
+            : null;
+
+        const raceSessionDate = raceSession?.session_date_utc
+          ? new Date(raceSession.session_date_utc)
+          : null;
+        const validRaceSessionDate =
+          raceSessionDate && !Number.isNaN(raceSessionDate.getTime())
+            ? raceSessionDate
+            : null;
+
+        const weekendStart = validFirstSessionDate
+          ? new Date(validFirstSessionDate.getTime() - 24 * 60 * 60 * 1000)
+          : validNextEventDate
+            ? new Date(validNextEventDate.getTime() - 3 * 24 * 60 * 60 * 1000)
+            : null;
+
+        const weekendEnd = validRaceSessionDate
+          ? new Date(validRaceSessionDate.getTime() + 12 * 60 * 60 * 1000)
+          : validNextEventDate
+            ? new Date(validNextEventDate.getTime() + 48 * 60 * 60 * 1000)
+            : null;
+
+        const isOpeningWeekend =
+          nextFirst.race_status === "In Progress" ||
+          (weekendStart !== null &&
+            weekendEnd !== null &&
+            now >= weekendStart &&
+            now <= weekendEnd &&
+            nextFirst.race_status !== "Completed");
+
+        if (isOpeningWeekend) {
+          return {
+            year: targetYear,
+            phase: "active_weekend",
+            isSeasonCompleted: true,
+            totalRounds,
+            completedRounds,
+            latestCompletedRound,
+            activeWeekendRound: 1,
+            activeWeekendYear: nextYear,
+            isLiveWeekend: true,
+            isNextSeasonOpeningWeekend: true,
+            nextRoundNumber: null,
+            nextSeasonYear: nextYear,
+            nextSeasonFirstRaceDate,
+            nextSeasonFirstRaceName: nextFirst.official_event_name || null,
+            nextSeasonFirstRaceCircuit: nextFirst.circuit_name || null,
+            nextSeasonFirstRaceCountry: nextFirst.country || null,
+            daysUntilNextSeason,
+          };
+        }
+
+        const phase: SeasonPhase =
+          daysUntilNextSeason !== null && daysUntilNextSeason <= 14
+            ? "preseason"
+            : "offseason";
+
+        return {
+          year: targetYear,
+          phase,
+          isSeasonCompleted: true,
+          totalRounds,
+          completedRounds,
+          latestCompletedRound,
+          activeWeekendRound: latestCompletedRound,
+          activeWeekendYear: targetYear,
+          isLiveWeekend: false,
+          isNextSeasonOpeningWeekend: false,
+          nextRoundNumber: null,
+          nextSeasonYear: nextYear,
+          nextSeasonFirstRaceDate,
+          nextSeasonFirstRaceName: nextFirst.official_event_name || null,
+          nextSeasonFirstRaceCircuit: nextFirst.circuit_name || null,
+          nextSeasonFirstRaceCountry: nextFirst.country || null,
+          daysUntilNextSeason,
+        };
+      }
+
+      return {
+        year: targetYear,
+        phase: "offseason",
+        isSeasonCompleted: true,
+        totalRounds,
+        completedRounds,
+        latestCompletedRound,
+        activeWeekendRound: latestCompletedRound,
+        activeWeekendYear: targetYear,
+        isLiveWeekend: false,
+        isNextSeasonOpeningWeekend: false,
+        nextRoundNumber: null,
+        nextSeasonYear: null,
+        nextSeasonFirstRaceDate: null,
+        nextSeasonFirstRaceName: null,
+        nextSeasonFirstRaceCircuit: null,
+        nextSeasonFirstRaceCountry: null,
+        daysUntilNextSeason: null,
+      };
+    }
+
+    const { round, isLiveWeekend } = await getActiveWeekendInfo(targetYear, latestCompletedRound);
+    const phase: SeasonPhase = isLiveWeekend ? "active_weekend" : "between_races";
+    const firstPendingRow = rows.find((r: any) => r.race_status !== 'Completed');
+    const nextRoundNumber = firstPendingRow
+      ? Number(firstPendingRow.round_number)
+      : totalRounds > 0
+        ? Math.min(latestCompletedRound + 1, totalRounds)
+        : null;
+
+    return {
+      year: targetYear,
+      phase,
+      isSeasonCompleted: false,
+      totalRounds,
+      completedRounds,
+      latestCompletedRound,
+      activeWeekendRound: round,
+      activeWeekendYear: targetYear,
+      isLiveWeekend,
+      isNextSeasonOpeningWeekend: false,
+      nextRoundNumber,
+      nextSeasonYear: null,
+      nextSeasonFirstRaceDate: null,
+      nextSeasonFirstRaceName: null,
+      nextSeasonFirstRaceCircuit: null,
+      nextSeasonFirstRaceCountry: null,
+      daysUntilNextSeason: null,
+    };
+  } catch (e) {
+    console.warn("Failed to get season lifecycle status, returning fallback.", e);
+    return buildFallback();
+  }
 }
 
 export async function getAvailableRounds(year?: number): Promise<{ round_number: number; official_event_name: string }[]> {
