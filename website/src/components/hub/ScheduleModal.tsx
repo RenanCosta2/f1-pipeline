@@ -11,7 +11,7 @@ import { getCanonicalSessionName } from "./SessionDetailDrawer";
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  upcomingRace: RaceWeekendInfo;
+  upcomingRace?: RaceWeekendInfo | null;
   year: number;
 }
 
@@ -32,7 +32,7 @@ export default function ScheduleModal({ isOpen, onClose, upcomingRace, year }: P
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen || typeof document === "undefined") return null;
+  if (!isOpen || !upcomingRace || typeof document === "undefined") return null;
 
   const sessions = upcomingRace?.sessions || [];
 

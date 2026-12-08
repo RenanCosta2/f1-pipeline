@@ -17,9 +17,9 @@ import {
 
 interface Props {
   lastRaceResults: SessionSummary[];
-  upcomingRace: RaceWeekendInfo;
+  upcomingRace?: RaceWeekendInfo | null;
   year?: number;
-  onOpenSchedule: () => void;
+  onOpenSchedule?: () => void;
 }
 
 function parseLapTimeToSeconds(lapTimeStr?: string | null): number | null {
@@ -59,13 +59,14 @@ function formatLapTimeDisplay(lapTimeStr?: string | null): string {
 
 export default function BetweenRacesView({
   lastRaceResults = [],
-  upcomingRace,
+  upcomingRace = null,
   year,
-  onOpenSchedule
+  onOpenSchedule = () => {}
 }: Props) {
   const [highlightsOpen, setHighlightsOpen] = useState(false);
   const lastRaceWinner = lastRaceResults[0];
   const lastRacePodium = lastRaceResults.slice(0, 3);
+  const restOfPointsZone = lastRaceResults.slice(3, 10);
 
   // Fastest Lap (menor tempo de volta numérico — suporta empate)
   const fastestLapResults = useMemo(() => {
@@ -132,8 +133,12 @@ export default function BetweenRacesView({
             >
               <span>{lastRaceWinner?.location || "Local"}, {lastRaceWinner?.country || "País"}</span>
             </CircuitLink>
-            <span>·</span>
-            <span className="font-mono tabular-nums">Round {lastRaceWinner?.round_number || 14}</span>
+            {lastRaceWinner?.round_number ? (
+              <>
+                <span>·</span>
+                <span className="font-mono tabular-nums">Round {lastRaceWinner.round_number}</span>
+              </>
+            ) : null}
           </div>
         </div>
 
@@ -583,8 +588,98 @@ export default function BetweenRacesView({
         </div>
       </div>
 
-      {/* Next Race Countdown & Teaser Card */}
-      <NextRaceCountdownCard upcomingRace={upcomingRace} onOpenSchedule={onOpenSchedule} />
+      {/* Next Race Countdown & Teaser Card (Temporada Ativa) OR Rest of Points Zone P4–P10 (Off-Season) */}
+      {upcomingRace ? (
+        <NextRaceCountdownCard upcomingRace={upcomingRace} onOpenSchedule={onOpenSchedule} />
+      ) : restOfPointsZone.length > 0 ? (
+        <section className="rounded-2xl border border-white/10 bg-[#12121A] p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3 mb-1">
+            <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-white">
+              Restante da Zona de Pontos
+            </h3>
+            <span className="inline-flex items-center rounded-md border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-f1-subtle">
+              P4 – P10
+            </span>
+          </div>
+
+          <div className="divide-y divide-white/5">
+            {restOfPointsZone.map((r, idx) => {
+              const position = r.finishing_position ?? idx + 4;
+              const teamColor = getTeamColor(r.team_name, r.team_color);
+              const delta = r.delta_position ?? 0;
+              const gap =
+                r.gap_to_leader && r.gap_to_leader.trim() !== "-" && r.gap_to_leader.trim() !== "—"
+                  ? r.gap_to_leader.trim()
+                  : null;
+
+              return (
+                <div
+                  key={r.driver_id || `${r.driver_full_name}-${position}`}
+                  className="flex items-center justify-between gap-3 py-2.5 px-1 rounded-lg hover:bg-white/[0.025] transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                    <span className="w-6 text-center font-mono tabular-nums text-xs font-bold text-white/55 shrink-0">
+                      P{position}
+                    </span>
+                    <span
+                      className="h-6 w-1 rounded-full shrink-0"
+                      style={{ backgroundColor: teamColor }}
+                    />
+                    <div className="min-w-0 flex flex-col sm:flex-row sm:items-baseline sm:gap-2">
+                      <DriverLink
+                        driverId={r.driver_id}
+                        driverName={r.driver_full_name}
+                        className="text-xs sm:text-sm font-bold text-white truncate hover:text-white hover:underline decoration-white/30"
+                      >
+                        {r.driver_full_name}
+                      </DriverLink>
+                      <TeamLink
+                        teamName={r.team_name}
+                        teamId={r.team_id}
+                        className="text-[10px] sm:text-xs font-medium text-f1-subtle truncate hover:text-white"
+                      >
+                        {r.team_name}
+                      </TeamLink>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 sm:gap-4 shrink-0 font-mono tabular-nums">
+                    {delta !== 0 && (
+                      <span
+                        className={`text-[11px] font-bold ${
+                          delta > 0 ? "text-emerald-400" : "text-rose-400"
+                        }`}
+                      >
+                        {delta > 0 ? `+${delta}` : delta}
+                      </span>
+                    )}
+                    {gap && (
+                      <span className="hidden sm:inline text-[11px] text-f1-subtle min-w-[72px] text-right">
+                        {gap}
+                      </span>
+                    )}
+                    <span className="text-xs font-bold text-white/90 min-w-[54px] text-right">
+                      +{r.points ?? 0} pts
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {lastRaceWinner && (
+            <div className="mt-3 pt-3 border-t border-white/10 flex justify-end">
+              <Link
+                href={`/season/round/${lastRaceWinner.round_number}?year=${year || lastRaceWinner.year}`}
+                className="group inline-flex min-h-[44px] sm:min-h-0 items-center gap-1 text-xs font-bold text-f1-red hover:text-red-400 transition-colors"
+              >
+                <span>Ver classificação completa da corrida</span>
+                <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </Link>
+            </div>
+          )}
+        </section>
+      ) : null}
     </div>
   );
 }

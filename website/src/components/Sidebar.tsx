@@ -19,10 +19,59 @@ import {
   Shield,
   MapPin
 } from "lucide-react";
+import type { SeasonPhase } from "@/types/f1";
 
-export default function Sidebar() {
+interface SidebarProps {
+  seasonYear?: number;
+  seasonPhase?: SeasonPhase;
+}
+
+export default function Sidebar({ seasonYear, seasonPhase = "between_races" }: SidebarProps = {}) {
+  const displayYear = seasonYear ?? new Date().getFullYear();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const isOffSeason = seasonPhase === "offseason";
+  const isPreSeason = seasonPhase === "preseason";
+
+  const statusConfig = isOffSeason
+    ? {
+        mobilePillText: `${displayYear} Finalizada`,
+        mobilePillClass: "bg-amber-500/10 border-amber-500/20 text-amber-400",
+        mobileDotClass: "bg-amber-400",
+        desktopPing: false,
+        desktopDotClass: "bg-amber-400",
+        desktopBadgeText: "Off-Season",
+        desktopBadgeClass: "text-amber-400 bg-amber-500/10 border-amber-500/20",
+        overviewDescription: "Resumo da temporada e último GP",
+        overviewBadgeText: "Resumo",
+        overviewBadgeClass: "bg-amber-500/15 text-amber-400 border-amber-500/30"
+      }
+    : isPreSeason
+      ? {
+          mobilePillText: "Pré-Temporada",
+          mobilePillClass: "bg-sky-500/10 border-sky-500/20 text-sky-400",
+          mobileDotClass: "bg-sky-400",
+          desktopPing: false,
+          desktopDotClass: "bg-sky-400",
+          desktopBadgeText: "Pré-Temporada",
+          desktopBadgeClass: "text-sky-400 bg-sky-500/10 border-sky-500/20",
+          overviewDescription: "Resumo da temporada e pré-temporada",
+          overviewBadgeText: "Resumo",
+          overviewBadgeClass: "bg-sky-500/15 text-sky-300 border-sky-500/30"
+        }
+      : {
+          mobilePillText: `${displayYear} Live`,
+          mobilePillClass: "bg-emerald-500/10 border-emerald-500/20 text-emerald-400",
+          mobileDotClass: "bg-emerald-400 animate-pulse",
+          desktopPing: true,
+          desktopDotClass: "bg-emerald-500",
+          desktopBadgeText: "Ao Vivo",
+          desktopBadgeClass: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
+          overviewDescription: "Hub ao vivo e último GP",
+          overviewBadgeText: "Live",
+          overviewBadgeClass: "bg-f1-red/20 text-f1-red border-f1-red/30"
+        };
 
   useEffect(() => {
     if (!mobileOpen) {
@@ -43,10 +92,11 @@ export default function Sidebar() {
   const navLinks = [
     {
       name: "Visão Geral",
-      description: "Hub ao vivo e último GP",
+      description: statusConfig.overviewDescription,
       href: "/",
       icon: Flag,
-      badge: "Live"
+      badge: statusConfig.overviewBadgeText,
+      badgeClass: statusConfig.overviewBadgeClass
     },
     {
       name: "Temporada",
@@ -95,10 +145,12 @@ export default function Sidebar() {
         </Link>
 
         <div className="flex items-center gap-2.5">
-          {/* Live Status Pill Compacto */}
-          <div className="hidden xs:flex sm:flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 text-[10px] font-bold uppercase text-emerald-400">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            <span>2026 Live</span>
+          {/* Season Status Pill Compacto */}
+          <div
+            className={`hidden xs:flex sm:flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${statusConfig.mobilePillClass}`}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${statusConfig.mobileDotClass}`} />
+            <span>{statusConfig.mobilePillText}</span>
           </div>
 
           {/* Touch Target >= 44x44px */}
@@ -160,19 +212,23 @@ export default function Sidebar() {
             </button>
           </div>
 
-          {/* Live Status Badge */}
-          <div className="mt-4 flex items-center justify-between rounded-xl bg-white/[0.03] border border-white/10 px-3 py-2 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+          {/* Dynamic Season Status Badge */}
+          <div className="mt-4 flex items-center justify-between gap-2 rounded-xl bg-white/[0.03] border border-white/10 px-3 py-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="relative flex h-2 w-2 shrink-0">
+                {statusConfig.desktopPing && (
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                )}
+                <span className={`relative inline-flex rounded-full h-2 w-2 ${statusConfig.desktopDotClass}`} />
               </span>
-              <span className="font-bold text-white text-[11px] uppercase tracking-wide">
-                Temporada 2026
+              <span className="font-bold text-white text-[11px] uppercase tracking-wide truncate">
+                Temporada {displayYear}
               </span>
             </div>
-            <span className="text-[10px] font-bold uppercase text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-              Ao Vivo
+            <span
+              className={`shrink-0 text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${statusConfig.desktopBadgeClass}`}
+            >
+              {statusConfig.desktopBadgeText}
             </span>
           </div>
         </div>
@@ -228,7 +284,11 @@ export default function Sidebar() {
                     </div>
 
                     {link.badge ? (
-                      <span className="flex-shrink-0 text-[9px] font-black uppercase bg-f1-red/20 text-f1-red border border-f1-red/30 px-1.5 py-0.5 rounded">
+                      <span
+                        className={`flex-shrink-0 text-[9px] font-black uppercase border px-1.5 py-0.5 rounded ${
+                          link.badgeClass || "bg-f1-red/20 text-f1-red border-f1-red/30"
+                        }`}
+                      >
                         {link.badge}
                       </span>
                     ) : (

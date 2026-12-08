@@ -11,6 +11,7 @@ interface Props {
   drivers: DriverStanding[];
   constructors: ConstructorStanding[];
   year: number;
+  isSeasonCompleted?: boolean;
 }
 
 const TEAM_COLORS: Record<string, string> = {
@@ -56,7 +57,12 @@ export function getTeamAbbr(teamName?: string | null): string {
   return teamName.substring(0, 3).toUpperCase();
 }
 
-export default function StandingsWidget({ drivers = [], constructors = [], year }: Props) {
+export default function StandingsWidget({
+  drivers = [],
+  constructors = [],
+  year,
+  isSeasonCompleted = false
+}: Props) {
   const [tab, setTab] = useState<"drivers" | "teams">("drivers");
   const [fullModalOpen, setFullModalOpen] = useState(false);
 
@@ -88,9 +94,16 @@ export default function StandingsWidget({ drivers = [], constructors = [], year 
       {/* Header & Tabs */}
       <div>
         <div className="flex items-center justify-between mb-3">
-          <span className="text-xs font-mono font-bold uppercase tracking-wider text-white">
-            Mundial {year}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-mono font-bold uppercase tracking-wider text-white">
+              Mundial {year}
+            </span>
+            {isSeasonCompleted && (
+              <span className="inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9px] font-black uppercase tracking-wider text-amber-400">
+                Final
+              </span>
+            )}
+          </div>
           <span className="font-mono text-[10px] font-bold uppercase text-zinc-500">Top 10</span>
         </div>
 
@@ -146,7 +159,7 @@ export default function StandingsWidget({ drivers = [], constructors = [], year 
                   <div>
                     <div className="flex items-center gap-1.5">
                       <span className="font-mono text-[10px] font-bold text-amber-400 uppercase tracking-wider">
-                        Líder
+                        {isSeasonCompleted ? "Campeão" : "Líder"}
                       </span>
                       <span className="text-[10px] text-f1-subtle font-medium truncate max-w-[110px]">
                         {leaderDriver.team_name || "Mercedes"}
@@ -273,7 +286,7 @@ export default function StandingsWidget({ drivers = [], constructors = [], year 
                   </div>
                   <div className="min-w-0">
                     <span className="font-mono text-[10px] font-bold text-amber-400 uppercase tracking-wider block">
-                      Líder de Construtores
+                      {isSeasonCompleted ? "Campeã de Construtores" : "Líder de Construtores"}
                     </span>
                     <p className="text-base font-black text-white leading-tight mt-0.5 truncate group-hover/lead:text-amber-300 transition-colors">
                       {leaderTeam.team_name}
@@ -364,7 +377,14 @@ export default function StandingsWidget({ drivers = [], constructors = [], year 
 
               <div className="p-4 sm:p-6 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
                 <div>
-                  <h3 className="text-xl sm:text-2xl font-black uppercase text-white">Classificação Geral {year}</h3>
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <h3 className="text-xl sm:text-2xl font-black uppercase text-white">Classificação Geral {year}</h3>
+                    {isSeasonCompleted && (
+                      <span className="inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-black uppercase tracking-wider text-amber-400">
+                        Final
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-f1-subtle">Tabela completa de pontuação do Campeonato Mundial</p>
                 </div>
                 <button
